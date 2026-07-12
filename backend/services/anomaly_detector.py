@@ -40,7 +40,28 @@ class StatisticalAnomalyDetector:
         window = self.parameter_windows[param_name]
         window.append(value)
 
-        # Need minimum samples before detection
+        # Check against ontology valid ranges FIRST (before sample count check)
+        # Values outside critical range are always anomalous regardless of history
+        param = SPACECRAFT_ONTOLOGY.get(param_name)
+        if param:
+            if value < param.critical_min or value > param.critical_max:
+                return True, {
+                    "parameter": param_name,
+                    "value": value,
+                    "anomaly_type": "out_of_range_critical",
+                    "severity": "CRITICAL",
+                    "reason": f"Value {value} outside critical range [{param.critical_min}, {param.critical_max}]",
+                }
+            elif value < param.min_value or value > param.max_value:
+                return True, {
+                    "parameter": param_name,
+                    "value": value,
+                    "anomaly_type": "out_of_range_warning",
+                    "severity": "WARNING",
+                    "reason": f"Value {value} outside nominal range [{param.min_value}, {param.max_value}]",
+                }
+
+        # Need minimum samples before statistical detection
         if len(window) < 10:
             return False, {"reason": "insufficient_data", "samples": len(window)}
 
@@ -69,18 +90,6 @@ class StatisticalAnomalyDetector:
             analysis["anomaly_type"] = "statistical_outlier"
             analysis["severity"] = "HIGH" if z_score > 4.0 else "MEDIUM"
             return True, analysis
-
-        # Check against ontology valid ranges
-        param = SPACECRAFT_ONTOLOGY.get(param_name)
-        if param:
-            if value < param.critical_min or value > param.critical_max:
-                analysis["anomaly_type"] = "out_of_range_critical"
-                analysis["severity"] = "CRITICAL"
-                return True, analysis
-            elif value < param.min_value or value > param.max_value:
-                analysis["anomaly_type"] = "out_of_range_warning"
-                analysis["severity"] = "WARNING"
-                return True, analysis
 
         return False, analysis
 

@@ -18,8 +18,8 @@ class TestStatisticalAnomalyDetector:
         # Establish baseline
         for _ in range(20):
             detector.update("BATTERY_SOC", 85.0)
-        # Sudden drop
-        is_anomaly, analysis = detector.update("BATTERY_SOC", 10.0)
+        # Sudden drop — use a value within nominal range [20,100] so z-score fires
+        is_anomaly, analysis = detector.update("BATTERY_SOC", 35.0)
         assert is_anomaly
         assert analysis["z_score"] > 3.0
 

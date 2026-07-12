@@ -9,6 +9,11 @@ import asyncio
 from datetime import datetime
 from contextlib import asynccontextmanager
 from typing import Dict, Any, List, Optional
+from dotenv import load_dotenv
+
+# Load .env file from backend directory
+env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+load_dotenv(env_path, override=False)
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Depends, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware

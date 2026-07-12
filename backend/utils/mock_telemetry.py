@@ -1,4 +1,4 @@
-import random
+import random as _stdlib_random
 import numpy as np
 from datetime import datetime, timedelta
 from typing import Dict, Any, List, Optional
@@ -8,12 +8,21 @@ from backend.schemas.spacecraft_ontology import (
 
 
 class MockTelemetryGenerator:
-    """Generate realistic spacecraft telemetry for testing and demo."""
+    """Generate realistic spacecraft telemetry for testing and demo.
+
+    Uses isolated RandomState and Random instances for reproducibility:
+    generators created with the same seed always produce identical output,
+    regardless of other random calls elsewhere in the process.
+    """
 
     def __init__(self, seed: int = 42):
-        np.random.seed(seed)
-        random.seed(seed)
-        self.time = datetime.utcnow()
+        # Use LOCAL generators — never touch the global np.random/random state
+        self._rng = np.random.RandomState(seed)
+        self._py_rng = _stdlib_random.Random(seed)
+        # Use a fixed reference time derived from seed for reproducibility
+        base = datetime(2025, 1, 1, 0, 0, 0)
+        offset_seconds = (seed * 9973) % 86400  # deterministic offset within 1 day
+        self.time = base + timedelta(seconds=offset_seconds)
         self.anomaly_active = False
         self.anomaly_type = None
         self.anomaly_start_time = None
@@ -24,8 +33,8 @@ class MockTelemetryGenerator:
 
         packet = {
             "timestamp": self.time.isoformat() + "Z",
-            "spacecraft_id": random.choice(SPACECRAFT_TYPES),
-            "mission_phase": random.choice(MISSION_PHASES),
+            "spacecraft_id": self._py_rng.choice(SPACECRAFT_TYPES),
+            "mission_phase": self._py_rng.choice(MISSION_PHASES),
             "parameters": {},
         }
 
@@ -38,7 +47,7 @@ class MockTelemetryGenerator:
 
             # Add Gaussian noise
             std = (param.max_value - param.min_value) / 30
-            value = np.random.normal(center, std)
+            value = self._rng.normal(center, std)
 
             # Add slight drift over time (sinusoidal for realistic variation)
             drift = np.sin(self.time.timestamp() / 100) * (param.max_value - param.min_value) / 50
@@ -170,13 +179,13 @@ class MockTelemetryGenerator:
         """Generate a batch of packets, optionally with anomalies."""
         packets = []
         for i in range(count):
-            if random.random() < anomaly_prob:
+            if self._py_rng.random() < anomaly_prob:
                 # Occasionally inject anomaly
                 anomaly_types = ["thermal_runaway", "power_loss", "comm_loss",
                                  "propellant_leak", "sensor_drift", "battery_degradation"]
-                self.start_anomaly(random.choice(anomaly_types))
+                self.start_anomaly(self._py_rng.choice(anomaly_types))
             packets.append(self.generate_packet())
-            if self.anomaly_active and random.random() < 0.3:
+            if self.anomaly_active and self._py_rng.random() < 0.3:
                 self.stop_anomaly()
         return packets
 
