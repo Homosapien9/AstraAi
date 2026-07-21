@@ -37,3 +37,5 @@ redis_data/
 # Generated
 data/*.jsonl
 *.log
+.github/
+.github/
