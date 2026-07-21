@@ -67,24 +67,32 @@ async def get_telemetry_parameters():
     if not tp.recent_packets:
         raise HTTPException(status_code=404, detail="No telemetry data available")
     latest = tp.recent_packets[-1]
+    params_data = latest.get("parameters", latest)  # Handle both nested and flat formats
     result = []
     for param_name, param_obj in SPACECRAFT_ONTOLOGY.items():
-        raw = latest.get(param_name)
+        raw = params_data.get(param_name)
         if raw is None:
             continue
         # Handle both scalar and dict-wrapped values
         if isinstance(raw, dict):
-            value = float(raw.get("value", 0))
+            v = float(raw.get("value", raw.get("val", 0)))
+            status_from_pkt = raw.get("status", "")
         else:
-            value = float(raw)
-        status = "NOMINAL"
-        if value <= param_obj.critical_min or value >= param_obj.critical_max:
+            v = float(raw)
+            status_from_pkt = ""
+        if status_from_pkt == "CRITICAL":
             status = "CRITICAL"
-        elif value < param_obj.min_value or value > param_obj.max_value:
+        elif status_from_pkt == "WARNING":
             status = "WARNING"
+        elif v <= param_obj.critical_min or v >= param_obj.critical_max:
+            status = "CRITICAL"
+        elif v < param_obj.min_value or v > param_obj.max_value:
+            status = "WARNING"
+        else:
+            status = "NOMINAL"
         result.append({
             "name": param_name,
-            "value": value,
+            "value": v,
             "unit": param_obj.unit,
             "subsystem": param_obj.subsystem.value,
             "status": status,
@@ -107,30 +115,38 @@ async def search_telemetry(
     if not tp.recent_packets:
         raise HTTPException(status_code=404, detail="No telemetry data available")
     latest = tp.recent_packets[-1]
+    params_data = latest.get("parameters", latest)  # Handle both nested and flat formats
     results = []
     for param_name, param_obj in SPACECRAFT_ONTOLOGY.items():
         if param and param.upper() not in param_name:
             continue
         if subsystem and subsystem.upper() != param_obj.subsystem.value:
             continue
-        raw = latest.get(param_name)
+        raw = params_data.get(param_name)
         if raw is None:
             continue
         # Handle both scalar and dict-wrapped values
         if isinstance(raw, dict):
-            value = float(raw.get("value", 0))
+            v = float(raw.get("value", raw.get("val", 0)))
+            status_from_pkt = raw.get("status", "")
         else:
-            value = float(raw)
-        param_status = "NOMINAL"
-        if value <= param_obj.critical_min or value >= param_obj.critical_max:
+            v = float(raw)
+            status_from_pkt = ""
+        if status_from_pkt == "CRITICAL":
             param_status = "CRITICAL"
-        elif value < param_obj.min_value or value > param_obj.max_value:
+        elif status_from_pkt == "WARNING":
             param_status = "WARNING"
+        elif v <= param_obj.critical_min or v >= param_obj.critical_max:
+            param_status = "CRITICAL"
+        elif v < param_obj.min_value or v > param_obj.max_value:
+            param_status = "WARNING"
+        else:
+            param_status = "NOMINAL"
         if status and param_status != status.upper():
             continue
         results.append({
             "name": param_name,
-            "value": value,
+            "value": v,
             "unit": param_obj.unit,
             "subsystem": param_obj.subsystem.value,
             "status": param_status,
@@ -147,7 +163,7 @@ async def get_parameter_trend(param_name: str, lookback: int = Query(50, le=500)
     if not param_obj:
         raise HTTPException(status_code=404, detail=f"Parameter '{param_name}' not found")
     tp = _main.get_telemetry_processor()
-    trend = tp.get_parameter_trend(param_name.upper(), lookback)
+    trend = await tp.get_parameter_trend(param_name.upper(), lookback)
     return {
         "parameter": param_name.upper(),
         "unit": param_obj.unit,
@@ -165,8 +181,13 @@ async def get_parameter_history(param_name: str, limit: int = Query(100, le=500)
     tp = _main.get_telemetry_processor()
     history = []
     for pkt in list(tp.recent_packets)[-limit:]:
-        val = pkt.get(param_name.upper())
-        if val is not None:
+        params_data = pkt.get("parameters", {})
+        if param_name.upper() in params_data:
+            raw = params_data[param_name.upper()]
+            if isinstance(raw, dict):
+                val = raw.get("value", raw.get("val", 0))
+            else:
+                val = raw
             history.append({"timestamp": pkt.get("timestamp"), "value": val})
     return {
         "parameter": param_name.upper(),
