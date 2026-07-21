@@ -79,6 +79,7 @@ class PredictiveAnalytics:
             "upper_bounds": upper,
             "trend": trend_info["direction"],
             "trend_strength": trend_info["strength"],
+            "projected_change_pct": trend_info.get("projected_change_pct", 0.0),
             "last_historical": values[-1],
             "next_forecast": forecasts[0],
             "confidence": confidence,

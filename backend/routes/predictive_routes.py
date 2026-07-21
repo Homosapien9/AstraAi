@@ -123,7 +123,7 @@ async def get_trend_alerts(
             if trend in ("increasing", "decreasing"):
                 last_val = values[-1]
                 next_val = forecast_result["next_forecast"]
-                change_pct = forecast_result.get("trend", {}).get("projected_change_pct", 0)
+                change_pct = forecast_result.get("projected_change_pct", 0.0)
 
                 near_critical = False
                 if trend == "increasing" and last_val > param_def.max_value * 0.9:
